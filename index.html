@@ -1181,6 +1181,24 @@ h1, h2, h3, h4 {
 .form-success__icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
 .form-success h3    { font-family: 'Syne', sans-serif; font-size: 1.2rem; color: var(--text); margin-bottom: 0.5rem; }
 .form-success p     { color: var(--text-2); font-size: 0.9rem; margin-bottom: 1.5rem; }
+.form-error {
+  background: rgba(248, 113, 113, 0.1);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: #f87171;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  margin-bottom: 1rem;
+  line-height: 1.5;
+}
+.form-honey {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
 
 @media (max-width: 860px) {
   .contact__inner { grid-template-columns: 1fr; gap: 2.5rem; }
@@ -1819,6 +1837,8 @@ h1, h2, h3, h4 {
       <!-- Right: Form -->
       <div class="contact__form-wrap reveal reveal-delay-2">
         <form id="contactForm" novalidate>
+          <input type="text" name="_honey" class="form-honey" tabindex="-1" autocomplete="off" aria-hidden="true" />
+          <div class="form-error" id="formError" hidden role="alert"></div>
           <div class="form-row">
             <div class="form-group">
               <label for="fname">Name</label>
@@ -1874,6 +1894,7 @@ h1, h2, h3, h4 {
   </div>
 </footer>
 
+<script src="contact-config.js"></script>
 <script>
 
   /* ═══════════════════════════════════════════════════════
@@ -2082,20 +2103,25 @@ h1, h2, h3, h4 {
 
 
   /* ═══════════════════════════════════════════════════════
-     8. CONTACT FORM
+     8. CONTACT FORM  (FormSubmit → thakur2924@gmail.com)
   ═══════════════════════════════════════════════════════ */
   (function () {
-    var form    = document.getElementById('contactForm');
-    var success = document.getElementById('formSuccess');
+    var form     = document.getElementById('contactForm');
+    var success  = document.getElementById('formSuccess');
     var resetBtn = document.getElementById('resetForm');
-    if (!form || !success) return;
+    var errorEl  = document.getElementById('formError');
+    var submitForm = window.submitContactForm;
+
+    if (!form || !success || !submitForm) return;
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
 
       var nameField    = form.querySelector('[name="name"]');
       var emailField   = form.querySelector('[name="email"]');
+      var subjectField = form.querySelector('[name="subject"]');
       var messageField = form.querySelector('[name="message"]');
+      var honeypot     = form.querySelector('[name="_honey"]');
 
       if (!nameField.value.trim() || !emailField.value.trim() || !messageField.value.trim()) {
         [nameField, emailField, messageField].forEach(function (field) {
@@ -2112,11 +2138,30 @@ h1, h2, h3, h4 {
       var submitBtn = form.querySelector('button[type="submit"]');
       submitBtn.textContent = '⏳ Sending…';
       submitBtn.disabled    = true;
+      if (errorEl) {
+        errorEl.hidden = true;
+        errorEl.textContent = '';
+      }
 
-      setTimeout(function () {
+      submitForm({
+        name: nameField.value,
+        email: emailField.value,
+        subject: subjectField ? subjectField.value : '',
+        message: messageField.value,
+        honeypot: honeypot ? honeypot.value : '',
+      }).then(function () {
         form.hidden    = true;
         success.hidden = false;
-      }, 900);
+      }).catch(function (err) {
+        if (errorEl) {
+          errorEl.textContent = (err && err.message)
+            ? err.message
+            : 'Could not send message. Please email thakur2924@gmail.com directly.';
+          errorEl.hidden = false;
+        }
+        submitBtn.textContent = '📨 Send Message';
+        submitBtn.disabled    = false;
+      });
     });
 
     if (resetBtn) {
@@ -2124,6 +2169,10 @@ h1, h2, h3, h4 {
         form.reset();
         form.hidden    = false;
         success.hidden = true;
+        if (errorEl) {
+          errorEl.hidden = true;
+          errorEl.textContent = '';
+        }
         var submitBtn = form.querySelector('button[type="submit"]');
         submitBtn.textContent = '📨 Send Message';
         submitBtn.disabled    = false;

@@ -247,37 +247,63 @@
 
 
 /* ─────────────────────────────────────────────────────────────
-   8. CONTACT FORM
+   8. CONTACT FORM  (FormSubmit → thakur2924@gmail.com)
 ───────────────────────────────────────────────────────────── */
 (function initContactForm() {
   const form    = document.getElementById('contactForm');
   const success = document.getElementById('formSuccess');
   const reset   = document.getElementById('resetForm');
+  const errorEl = document.getElementById('formError');
 
   if (!form || !success) return;
 
-  form.addEventListener('submit', (e) => {
+  const submitForm = window.submitContactForm;
+  if (!submitForm) {
+    console.error('contact-config.js must be loaded before script.js');
+    return;
+  }
+
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    // Basic client-side validation
     const name    = form.querySelector('[name="name"]');
     const email   = form.querySelector('[name="email"]');
+    const subject = form.querySelector('[name="subject"]');
     const message = form.querySelector('[name="message"]');
+    const honeypot = form.querySelector('[name="_honey"]');
 
     if (!name.value.trim() || !email.value.trim() || !message.value.trim()) {
       highlightEmpty([name, email, message]);
       return;
     }
 
-    // Simulate submission
     const btn = form.querySelector('button[type="submit"]');
     btn.textContent = '⏳ Sending…';
     btn.disabled    = true;
+    if (errorEl) {
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+    }
 
-    setTimeout(() => {
+    try {
+      await submitForm({
+        name: name.value,
+        email: email.value,
+        subject: subject ? subject.value : '',
+        message: message.value,
+        honeypot: honeypot ? honeypot.value : '',
+      });
+
       form.hidden    = true;
       success.hidden = false;
-    }, 900);
+    } catch (err) {
+      if (errorEl) {
+        errorEl.textContent = err.message || 'Could not send message. Please email thakur2924@gmail.com directly.';
+        errorEl.hidden = false;
+      }
+      btn.textContent = '📨 Send Message';
+      btn.disabled    = false;
+    }
   });
 
   if (reset) {
@@ -285,6 +311,10 @@
       form.reset();
       form.hidden    = false;
       success.hidden = true;
+      if (errorEl) {
+        errorEl.hidden = true;
+        errorEl.textContent = '';
+      }
       const btn = form.querySelector('button[type="submit"]');
       btn.textContent = '📨 Send Message';
       btn.disabled    = false;

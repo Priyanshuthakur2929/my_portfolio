@@ -37,6 +37,50 @@
 import React, { useEffect, useRef } from 'react';
 import './styles.css';
 
+const CONTACT_FORM_ENDPOINT = 'https://formsubmit.co/ajax/thakur2924@gmail.com';
+
+async function submitContactForm({ name, email, subject, message, honeypot = '' }) {
+  if (honeypot && honeypot.trim()) return { success: true };
+
+  const trimmedName = name.trim();
+  const trimmedEmail = email.trim();
+  const trimmedSubject = subject.trim();
+  const trimmedMessage = message.trim();
+
+  const response = await fetch(CONTACT_FORM_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      name: trimmedName,
+      email: trimmedEmail,
+      subject: trimmedSubject || 'New portfolio message',
+      message: trimmedMessage,
+      _subject: trimmedSubject
+        ? `Portfolio: ${trimmedSubject}`
+        : `Portfolio message from ${trimmedName}`,
+      _replyto: trimmedEmail,
+      _template: 'table',
+      _captcha: 'false',
+    }),
+  });
+
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (_) {
+    throw new Error('Unexpected response from mail service.');
+  }
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.message || 'Failed to send message. Please try again.');
+  }
+
+  return data;
+}
+
 /* ─────────────────────────────────────────────────────────────
    CONSTANTS (kept here so JSX and vanilla JS share the same data)
 ───────────────────────────────────────────────────────────── */
@@ -270,13 +314,19 @@ function usePortfolioScripts() {
 function useContactForm() {
   const formRef = useRef(null);
   const [sent, setSent] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [sending, setSending] = React.useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    setError('');
     const f = formRef.current;
     const name = f.querySelector('[name="name"]');
     const email = f.querySelector('[name="email"]');
+    const subject = f.querySelector('[name="subject"]');
     const msg = f.querySelector('[name="message"]');
+    const honeypot = f.querySelector('[name="_honey"]');
+
     if (!name.value.trim() || !email.value.trim() || !msg.value.trim()) {
       [name, email, msg].forEach(el => {
         if (!el.value.trim()) {
@@ -286,20 +336,40 @@ function useContactForm() {
       });
       return;
     }
+
     const btn = f.querySelector('button[type="submit"]');
     btn.textContent = '⏳ Sending…';
     btn.disabled = true;
-    setTimeout(() => setSent(true), 900);
+    setSending(true);
+
+    try {
+      await submitContactForm({
+        name: name.value,
+        email: email.value,
+        subject: subject ? subject.value : '',
+        message: msg.value,
+        honeypot: honeypot ? honeypot.value : '',
+      });
+      setSent(true);
+    } catch (err) {
+      setError(err.message || 'Could not send message. Please email thakur2924@gmail.com directly.');
+      btn.textContent = '📨 Send Message';
+      btn.disabled = false;
+    } finally {
+      setSending(false);
+    }
   }
 
   function handleReset() {
     setSent(false);
+    setError('');
+    setSending(false);
     formRef.current?.reset();
     const btn = formRef.current?.querySelector('button[type="submit"]');
     if (btn) { btn.textContent = '📨 Send Message'; btn.disabled = false; }
   }
 
-  return { formRef, sent, handleSubmit, handleReset };
+  return { formRef, sent, error, sending, handleSubmit, handleReset };
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -575,7 +645,7 @@ function Experience() {
 }
 
 function Contact() {
-  const { formRef, sent, handleSubmit, handleReset } = useContactForm();
+  const { formRef, sent, error, sending, handleSubmit, handleReset } = useContactForm();
   return (
     <section className="section section--alt" id="contact">
       <div className="container">
@@ -621,6 +691,8 @@ function Contact() {
               </div>
             ) : (
               <form className="contact__form" ref={formRef} onSubmit={handleSubmit} noValidate>
+                <input type="text" name="_honey" className="form-honey" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+                {error ? <div className="form-error" role="alert">{error}</div> : null}
                 <div className="form-row">
                   <div className="form-group">
                     <label htmlFor="fname">Name</label>
@@ -639,7 +711,9 @@ function Contact() {
                   <label htmlFor="fmessage">Message</label>
                   <textarea id="fmessage" name="message" rows={5} placeholder="Tell me more..." required/>
                 </div>
-                <button type="submit" className="btn btn-primary btn-full">📨 Send Message</button>
+                <button type="submit" className="btn btn-primary btn-full" disabled={sending}>
+                  {sending ? '⏳ Sending…' : '📨 Send Message'}
+                </button>
               </form>
             )}
           </div>
